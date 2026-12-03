@@ -47,7 +47,7 @@ export default function AdminLogin() {
         <form onSubmit={submit} className="space-y-4">
           <div>
             <Label htmlFor="u">Nama pengguna atau email</Label>
-            <div className="relative mt-1.5"><User className="h-4 w-4 absolute left-3 top-3.5 text-slate-400" /><Input id="u" className="h-11 pl-9" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required data-testid="login-username-input" /></div>
+            <div className="relative mt-1.5"><User className="h-4 w-4 absolute left-3 top-3.5 text-slate-400" /><Input id="u" className="h-11 pl-9" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" data-testid="login-username-input" /></div>
           </div>
           <div>
             <Label htmlFor="p">Kata sandi</Label>

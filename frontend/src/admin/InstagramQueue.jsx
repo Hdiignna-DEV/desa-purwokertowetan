@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errMsg, fileUrl, formatDate } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { PageTitle } from "./Dashboard";
 import ConfirmButton from "./ConfirmButton";
 
@@ -57,7 +58,7 @@ export default function InstagramQueue() {
               <div className="text-xs text-slate-500">{q.source} · {formatDate(q.created_at, true)}</div>
               <Textarea rows={5} defaultValue={q.caption} onBlur={(e) => e.target.value !== q.caption && update(q.id, { caption: e.target.value }, "Caption disimpan")} data-testid={`ig-caption-${q.id}`} />
               <div className="grid grid-cols-2 gap-2">
-                <Button variant="outline" onClick={() => { navigator.clipboard.writeText(q.caption); toast.success("Caption disalin"); }} data-testid={`ig-copy-${q.id}`}><Copy className="h-4 w-4 mr-2" />Salin caption</Button>
+                <Button variant="outline" onClick={async () => (await copyText(q.caption)) ? toast.success("Caption disalin") : toast.error("Gagal menyalin, salin manual")} data-testid={`ig-copy-${q.id}`}><Copy className="h-4 w-4 mr-2" />Salin caption</Button>
                 {q.image ? <Button variant="outline" asChild data-testid={`ig-download-${q.id}`}><a href={fileUrl(q.image)} target="_blank" rel="noreferrer" download><Download className="h-4 w-4 mr-2" />Gambar</a></Button> : <span />}
                 {q.status === "menunggu" && <Button className="bg-pink-600 hover:bg-pink-700" onClick={() => publish(q.id)} data-testid={`ig-publish-${q.id}`}><Send className="h-4 w-4 mr-2" />Posting otomatis</Button>}
                 {q.status === "menunggu" && <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => update(q.id, { status: "terposting" }, "Ditandai sudah diposting")} data-testid={`ig-mark-${q.id}`}><Check className="h-4 w-4 mr-2" />Sudah diposting</Button>}
