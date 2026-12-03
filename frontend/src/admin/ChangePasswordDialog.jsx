@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,9 +49,12 @@ export const PasswordForm = ({ onDone }) => {
 };
 
 export default function ChangePasswordDialog({ forced }) {
+  const { logout } = useAuth();
+
   return (
     <Dialog open>
-      <DialogContent className="max-w-md [&>button]:hidden" onInteractOutside={(e) => forced && e.preventDefault()} data-testid="force-password-dialog">
+      <DialogContent className="max-w-md [&>button:last-child]:hidden" onInteractOutside={(e) => forced && e.preventDefault()} data-testid="force-password-dialog">
+        {forced && <button type="button" onClick={logout} className="absolute right-4 top-4 rounded-sm p-1 text-slate-500 opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2" aria-label="Keluar" data-testid="force-password-logout-btn"><X className="h-4 w-4" /></button>}
         <DialogHeader>
           <DialogTitle>Ganti Kata Sandi Sementara</DialogTitle>
           <DialogDescription>Demi keamanan, ganti kata sandi sementara Anda sebelum mulai menggunakan panel.</DialogDescription>
