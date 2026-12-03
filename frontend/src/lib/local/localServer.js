@@ -194,7 +194,8 @@ const route = (method, path, fn) => R.push({ method, re: new RegExp(`^${path.rep
 
 route("post", "/auth/login", async ({ body }) => {
   const ident = (body.username || "").trim().toLowerCase();
-  const u = db.users.find((x) => x.username === ident || x.email === ident);
+  const compact = ident.replace(/\s+/g, "");
+  const u = db.users.find((x) => [ident, compact].some((v) => v && ((x.username || "").toLowerCase() === v || (x.email || "").toLowerCase() === v)));
   if (!u) fail(401, "Nama pengguna atau kata sandi salah");
   if (u.status === "nonaktif") fail(403, "Akun Anda dinonaktifkan. Hubungi Administrator.");
   if (u.locked_until && new Date(u.locked_until) > new Date()) fail(423, "Akun terkunci karena 5 kali salah kata sandi. Coba lagi setelah 15 menit atau hubungi Administrator.");
@@ -231,8 +232,9 @@ route("get", "/admin/users", ({ user }) => (needRole(user(), "admin"), sortBy(db
 route("post", "/admin/users", async ({ user, body }) => {
   const admin = needRole(user(), "admin");
   if (!body.username || !body.name || !ROLE_RANK[body.role]) fail(400, "Nama, nama pengguna, dan peran wajib diisi");
-  const username = body.username.trim().toLowerCase();
-  if (db.users.some((u) => u.username === username)) fail(400, "Nama pengguna sudah dipakai");
+  const username = body.username.replace(/\s+/g, "").toLowerCase();
+  if (!username) fail(400, "Nama pengguna tidak boleh kosong");
+  if (db.users.some((u) => (u.username || "").toLowerCase() === username)) fail(400, "Nama pengguna sudah dipakai");
   const pw = tempPassword();
   const doc = { email: "", position: "", phone: "", photo: "", ...body, id: newId(), username, email: (body.email || "").toLowerCase(), status: "menunggu", password_hash: await hashPw(pw), must_change_password: true, failed_attempts: 0, created_at: nowIso() };
   db.users.push(doc);

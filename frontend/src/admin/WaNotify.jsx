@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useSite } from "@/lib/site";
 import { waLink } from "@/lib/api";
 import { statusMsg } from "@/lib/templates";
-import { copyText } from "@/components/public/TicketCard";
+import { copyText } from "@/lib/clipboard";
 import { WhatsAppIcon } from "@/components/public/BrandIcons";
 
 // Notifikasi WhatsApp manual satu klik: membuka wa.me ke nomor warga dengan template pesan siap kirim.
@@ -19,7 +19,7 @@ export default function WaNotify({ phone, testid = "wa-notify", label = "Kirim N
         <Button asChild className="h-11 bg-[#25D366] hover:bg-[#1ebe5a] text-white" data-testid={`${testid}-btn`}>
           <a href={waLink(phone, text)} target="_blank" rel="noreferrer"><WhatsAppIcon className="h-4 w-4 mr-2" />{label}</a>
         </Button>
-        <Button variant="outline" className="h-11" onClick={async () => { await copyText(text); toast.success("Template pesan disalin"); }} data-testid={`${testid}-copy`} aria-label="Salin pesan"><Copy className="h-4 w-4" /></Button>
+        <Button variant="outline" className="h-11" onClick={async () => ((await copyText(text)) ? toast.success("Template pesan disalin") : toast.error("Gagal menyalin, salin manual"))} data-testid={`${testid}-copy`} aria-label="Salin pesan"><Copy className="h-4 w-4" /></Button>
       </div>
     </div>
   );

@@ -12,21 +12,11 @@ import { Button } from "@/components/ui/button";
 import { useSite } from "@/lib/site";
 import { waLink, formatDate } from "@/lib/api";
 import { ticketSaveMsg } from "@/lib/templates";
+import { copyText } from "@/lib/clipboard";
 import PrintSlip, { printSlip } from "./PrintSlip";
 import { WhatsAppIcon } from "./BrandIcons";
 
-export const copyText = async (text) => {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const t = document.createElement("textarea");
-    t.value = text;
-    document.body.appendChild(t);
-    t.select();
-    document.execCommand("copy");
-    t.remove();
-  }
-};
+export { copyText };
 
 export const SaveTicketTips = () => (
   <div

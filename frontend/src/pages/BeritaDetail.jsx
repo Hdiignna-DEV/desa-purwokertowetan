@@ -4,6 +4,7 @@ import { MessageCircle, Link2, Calendar, User } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, fileUrl, formatDate } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { usePublic } from "@/lib/site";
 import { Paragraphs, NewsCard } from "@/components/public/Common";
 import NotFound from "./NotFound";
@@ -36,7 +37,7 @@ export default function BeritaDetail() {
         )}
         <div className="flex flex-wrap gap-3 mt-8 pt-6 border-t border-slate-200">
           <Button asChild className="bg-emerald-600 hover:bg-emerald-700" data-testid="share-whatsapp-btn"><a href={`https://wa.me/?text=${encodeURIComponent(`${n.title}\n${url}`)}`} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4 mr-2" />Bagikan ke WhatsApp</a></Button>
-          <Button variant="outline" onClick={() => { navigator.clipboard.writeText(url); toast.success("Tautan disalin"); }} data-testid="copy-link-btn"><Link2 className="h-4 w-4 mr-2" />Salin tautan</Button>
+          <Button variant="outline" onClick={async () => (await copyText(url)) ? toast.success("Tautan disalin") : toast.error("Gagal menyalin, salin manual")} data-testid="copy-link-btn"><Link2 className="h-4 w-4 mr-2" />Salin tautan</Button>
         </div>
       </div>
       <aside className="space-y-4">

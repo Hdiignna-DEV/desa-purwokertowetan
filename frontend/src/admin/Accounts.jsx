@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errMsg, fileUrl, formatDate } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { useAuth, ROLE_LABEL } from "@/lib/auth";
 import FieldInput from "./FieldInput";
 import ConfirmButton from "./ConfirmButton";
@@ -12,7 +13,7 @@ import { PageTitle } from "./Dashboard";
 const FIELDS = [
   { key: "photo", label: "Foto", type: "image", full: true },
   { key: "name", label: "Nama lengkap", required: true },
-  { key: "username", label: "Nama pengguna (untuk login)", required: true },
+  { key: "username", label: "Nama pengguna (untuk login)", required: true, help: "Tanpa spasi, otomatis huruf kecil. Bisa dipakai login selain email." },
   { key: "email", label: "Email" },
   { key: "position", label: "Jabatan" },
   { key: "phone", label: "Nomor telepon" },
@@ -49,12 +50,12 @@ export default function Accounts() {
       if (r) setEditing(null);
     } else {
       const r = await act(() => api.post("/admin/users", editing));
-      if (r) { setEditing(null); setTemp({ name: editing.name, pw: r.data.temp_password }); }
+      if (r) { setEditing(null); setTemp({ name: editing.name, username: r.data.user?.username, pw: r.data.temp_password }); }
     }
   };
   const reset = async (u) => {
     const r = await act(() => api.post(`/admin/users/${u.id}/reset-password`));
-    if (r) setTemp({ name: u.name, pw: r.data.temp_password });
+    if (r) setTemp({ name: u.name, username: u.username, pw: r.data.temp_password });
   };
   return (
     <div data-testid="accounts-page">
@@ -97,8 +98,9 @@ export default function Accounts() {
       <Dialog open={!!temp} onOpenChange={(o) => !o && setTemp(null)}>
         <DialogContent data-testid="temp-password-dialog">
           <DialogHeader><DialogTitle>Kata sandi sementara</DialogTitle><DialogDescription>Berikan kepada {temp?.name}. Kata sandi ini hanya ditampilkan sekali dan wajib diganti saat login.</DialogDescription></DialogHeader>
-          <div className="font-mono text-2xl font-bold text-center bg-sky-50 rounded-lg p-4" data-testid="temp-password-value">{temp?.pw}</div>
-          <Button variant="outline" onClick={() => { navigator.clipboard.writeText(temp.pw); toast.success("Disalin"); }}><Copy className="h-4 w-4 mr-2" />Salin</Button>
+          {temp?.username && <div className="text-sm text-center text-slate-600">Nama pengguna untuk login: <span className="font-mono font-bold text-slate-900" data-testid="temp-username-value">{temp.username}</span></div>}
+          <div className="font-mono text-2xl font-bold text-center bg-sky-50 rounded-lg p-4 select-all" data-testid="temp-password-value">{temp?.pw}</div>
+          <Button variant="outline" onClick={async () => (await copyText(temp.pw)) ? toast.success("Disalin") : toast.error("Gagal menyalin, tekan lama lalu salin manual")} data-testid="temp-password-copy"><Copy className="h-4 w-4 mr-2" />Salin</Button>
         </DialogContent>
       </Dialog>
     </div>

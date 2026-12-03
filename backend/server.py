@@ -181,10 +181,24 @@ class ProfileIn(BaseModel):
     position: Optional[str] = None
 
 
+def norm_username(s: str) -> str:
+    """Nama pengguna disimpan huruf kecil tanpa spasi, agar mudah diketik saat login."""
+    return re.sub(r"\s+", "", (s or "")).lower()
+
+
 @api.post("/auth/login")
 async def login(body: LoginIn):
-    ident = body.username.strip().lower()
-    user = await db.users.find_one({"$or": [{"username": ident}, {"email": ident}]}, {"_id": 0})
+    ident = (body.username or "").strip().lower()
+    compact = norm_username(ident)
+    # Cocokkan nama pengguna ATAU email, tanpa membedakan huruf besar/kecil
+    # (akun lama bisa tersimpan dengan huruf besar / spasi).
+    conds = []
+    for val in {ident, compact}:
+        if val:
+            conds += [{"username": val}, {"email": val},
+                      {"username": {"$regex": f"^{re.escape(val)}$", "$options": "i"}},
+                      {"email": {"$regex": f"^{re.escape(val)}$", "$options": "i"}}]
+    user = await db.users.find_one({"$or": conds}, {"_id": 0}) if conds else None
     if not user:
         raise HTTPException(401, "Nama pengguna atau kata sandi salah")
     if user["status"] == "nonaktif":
@@ -254,8 +268,10 @@ async def list_users(admin: dict = Depends(require_role("admin"))):
 async def create_user(body: UserIn, admin: dict = Depends(require_role("admin"))):
     if not body.username or not body.name or body.role not in ROLE_RANK:
         raise HTTPException(400, "Nama, nama pengguna, dan peran wajib diisi")
-    username = body.username.strip().lower()
-    if await db.users.find_one({"username": username}):
+    username = norm_username(body.username)
+    if not username:
+        raise HTTPException(400, "Nama pengguna tidak boleh kosong")
+    if await db.users.find_one({"username": {"$regex": f"^{re.escape(username)}$", "$options": "i"}}):
         raise HTTPException(400, "Nama pengguna sudah dipakai")
     pw = temp_password()
     doc = {**body.model_dump(), "id": new_id(), "username": username, "email": (body.email or "").lower(), "status": "menunggu",
@@ -949,8 +965,8 @@ async def root():
 
 # ---------------- Seed ----------------
 async def seed():
-    if not await db.users.find_one({"username": os.environ["ADMIN_USERNAME"]}):
-        await db.users.insert_one({"id": new_id(), "username": os.environ["ADMIN_USERNAME"], "email": os.environ["ADMIN_EMAIL"].lower(),
+    if not await db.users.find_one({"username": {"$regex": f"^{re.escape(norm_username(os.environ['ADMIN_USERNAME']))}$", "$options": "i"}}):
+        await db.users.insert_one({"id": new_id(), "username": norm_username(os.environ["ADMIN_USERNAME"]), "email": os.environ["ADMIN_EMAIL"].lower(),
                                    "name": "Administrator", "position": "Administrator Website", "phone": "", "photo": "", "role": "admin",
                                    "status": "aktif", "password_hash": hash_pw(os.environ["ADMIN_PASSWORD"]), "must_change_password": False,
                                    "failed_attempts": 0, "created_at": now_iso()})
