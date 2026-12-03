@@ -290,7 +290,7 @@ async def update_user(uid: str, body: UserIn, admin: dict = Depends(require_role
     target = await db.users.find_one({"id": uid}, {"_id": 0})
     if not target:
         raise HTTPException(404, "Akun tidak ditemukan")
-    upd = {k: v for k, v in body.model_dump().items() if v is not None and k != "username"}
+    upd = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None and k != "username"}
     if "role" in upd and upd["role"] not in ROLE_RANK:
         raise HTTPException(400, "Peran tidak dikenal")
     if "status" in upd and upd["status"] not in ("aktif", "nonaktif", "menunggu"):
