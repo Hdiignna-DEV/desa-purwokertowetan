@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ export const PasswordForm = ({ onDone }) => {
   const { user, setUser } = useAuth();
   const [f, setF] = useState({ old_password: "", new_password: "", confirm: "" });
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     if (f.new_password !== f.confirm) return toast.error("Konfirmasi kata sandi tidak sama");
@@ -28,7 +30,13 @@ export const PasswordForm = ({ onDone }) => {
     }
   };
   const field = (k, label) => (
-    <div><Label htmlFor={k}>{label}</Label><Input id={k} type="password" className="h-11 mt-1" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required data-testid={`pw-${k}-input`} /></div>
+    <div>
+      <Label htmlFor={k}>{label}</Label>
+      <div className="relative mt-1">
+        <Input id={k} type={show ? "text" : "password"} className="h-11 pr-11" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required data-testid={`pw-${k}-input`} />
+        <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-3 text-slate-500" aria-label={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} data-testid={`pw-${k}-toggle`}>{show ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</button>
+      </div>
+    </div>
   );
   return (
     <form onSubmit={submit} className="space-y-4">
