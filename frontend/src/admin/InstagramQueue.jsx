@@ -10,6 +10,13 @@ import ConfirmButton from "./ConfirmButton";
 
 const STATUS = { menunggu: "bg-amber-100 text-amber-800", terposting: "bg-emerald-100 text-emerald-800", dibatalkan: "bg-slate-100 text-slate-600" };
 
+const connectInstagram = async () => {
+  try {
+    const r = await api.get("/admin/instagram/oauth/login");
+    window.location.href = r.data.url;
+  } catch (e) { toast.error(errMsg(e)); }
+};
+
 export default function InstagramQueue() {
   const [data, setData] = useState({ connected: false, items: [] });
   const load = useCallback(() => api.get("/admin/instagram").then((r) => setData(r.data)), []);
@@ -42,6 +49,7 @@ export default function InstagramQueue() {
             <>
               <b>Instagram belum tersambung (alur sudah siap).</b> Sementara ini, unduh gambar dan salin caption, unggah manual di aplikasi Instagram, lalu tekan “Tandai sudah diposting”.
               Untuk posting otomatis diperlukan akun Instagram Bisnis yang terhubung ke Facebook Page beserta token akses (Instagram Graph API, gratis).
+              <div className="mt-2"><Button size="sm" onClick={connectInstagram} data-testid="ig-connect-btn"><Instagram className="h-4 w-4 mr-1" />Hubungkan Instagram</Button></div>
             </>
           )}
         </div>
