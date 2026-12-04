@@ -29,7 +29,7 @@ export default function InstagramQueue() {
         ok: "Instagram berhasil terhubung.",
         ditolak: "Izin ditolak atau login dibatalkan.",
         state_tidak_valid: "Sesi login kedaluwarsa, coba klik Hubungkan Instagram lagi.",
-        tidak_ada_akun_bisnis: `Tidak ditemukan Page dengan akun Instagram Bisnis. Halaman terbaca: ${q.get("halaman") || 0}. Izin diberikan: ${q.get("izin") || "-"}. Pastikan Page dicentang saat dialog Meta dan akun Instagram sudah tertaut ke Page itu.`,
+        tidak_ada_akun_bisnis: `Tidak ditemukan Page dengan akun Instagram Bisnis. Page terbaca: ${q.get("halaman") || 0}${q.get("nama") ? ` (${q.get("nama")})` : ""}. ${q.get("galat") ? `Pesan Meta: ${q.get("galat")}. ` : ""}Pastikan Page dicentang di dialog Meta dan akun Instagram sudah tertaut ke Page itu.`,
       };
       (ig === "ok" ? toast.success : toast.error)(MSG[ig] || `Status: ${ig}`, { duration: 15000 });
       window.history.replaceState({}, "", window.location.pathname);
