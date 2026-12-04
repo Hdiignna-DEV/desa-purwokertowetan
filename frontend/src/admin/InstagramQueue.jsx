@@ -22,6 +22,18 @@ export default function InstagramQueue() {
   const load = useCallback(() => api.get("/admin/instagram").then((r) => setData(r.data)), []);
   useEffect(() => {
     load();
+    const q = new URLSearchParams(window.location.search);
+    const ig = q.get("ig");
+    if (ig) {
+      const MSG = {
+        ok: "Instagram berhasil terhubung.",
+        ditolak: "Izin ditolak atau login dibatalkan.",
+        state_tidak_valid: "Sesi login kedaluwarsa, coba klik Hubungkan Instagram lagi.",
+        tidak_ada_akun_bisnis: `Tidak ditemukan Page dengan akun Instagram Bisnis. Halaman terbaca: ${q.get("halaman") || 0}. Izin diberikan: ${q.get("izin") || "-"}. Pastikan Page dicentang saat dialog Meta dan akun Instagram sudah tertaut ke Page itu.`,
+      };
+      (ig === "ok" ? toast.success : toast.error)(MSG[ig] || `Status: ${ig}`, { duration: 15000 });
+      window.history.replaceState({}, "", window.location.pathname);
+    }
   }, [load]);
   const update = async (id, body, msg) => {
     try {
