@@ -925,12 +925,35 @@ async def ig_oauth_callback(code: Optional[str] = None, state: Optional[str] = N
     short = await graph("GET", "oauth/access_token", {"client_id": app_id, "client_secret": secret, "redirect_uri": IG_REDIRECT_URI, "code": code})
     long = await graph("GET", "oauth/access_token", {"grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": secret, "fb_exchange_token": short["access_token"]})
     token = long["access_token"]
-    pages = await graph("GET", "me/accounts", {"fields": "id,name,instagram_business_account{id,username}", "access_token": token})
-    page = next((p for p in pages.get("data", []) if p.get("instagram_business_account")), None)
+    fields = "id,name,access_token,instagram_business_account{id,username},connected_instagram_account{id,username}"
+    candidates = []
+    try:
+        candidates += (await graph("GET", "me/accounts", {"fields": fields, "limit": 100, "access_token": token})).get("data", [])
+    except HTTPException:
+        pass
+    if not any(c.get("instagram_business_account") or c.get("connected_instagram_account") for c in candidates):
+        # Page yang dimiliki lewat Business Portfolio tidak selalu muncul di me/accounts.
+        try:
+            for b in (await graph("GET", "me/businesses", {"fields": "id", "limit": 25, "access_token": token})).get("data", []):
+                for edge in ("owned_pages", "client_pages"):
+                    try:
+                        candidates += (await graph("GET", f"{b['id']}/{edge}", {"fields": fields, "limit": 100, "access_token": token})).get("data", [])
+                    except HTTPException:
+                        pass
+        except HTTPException:
+            pass
+    page = next((c for c in candidates if c.get("instagram_business_account") or c.get("connected_instagram_account")), None)
     if not page:
-        return RedirectResponse(f"{back}?ig=tidak_ada_akun_bisnis")
-    ig = page["instagram_business_account"]
-    # Page token turunan dari long-lived user token tidak kedaluwarsa.
+        granted = []
+        try:
+            perms = await graph("GET", "me/permissions", {"access_token": token})
+            granted = [x["permission"] for x in perms.get("data", []) if x.get("status") == "granted"]
+        except HTTPException:
+            pass
+        qs = urllib.parse.urlencode({"ig": "tidak_ada_akun_bisnis", "halaman": len(candidates), "izin": ",".join(granted)})
+        return RedirectResponse(f"{back}?{qs}")
+    ig = page.get("instagram_business_account") or page["connected_instagram_account"]
+    # Token Page turunan dari long-lived user token tidak kedaluwarsa.
     await db.integrations.update_one({"id": "instagram"}, {"$set": {
         "id": "instagram", "token": page.get("access_token") or token, "account_id": ig["id"],
         "username": ig.get("username", ""), "page_name": page.get("name", ""), "connected_at": now_iso()}}, upsert=True)
