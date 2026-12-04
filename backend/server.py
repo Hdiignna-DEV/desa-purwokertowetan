@@ -7,6 +7,9 @@ import os
 import re
 import secrets
 import string
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -16,7 +19,7 @@ import bcrypt
 import jwt
 from dotenv import load_dotenv
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, UploadFile, File, Form, Query
-from fastapi.responses import Response, FileResponse, JSONResponse
+from fastapi.responses import Response, FileResponse, JSONResponse, RedirectResponse
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorGridFSBucket
 from PIL import Image
 from pydantic import BaseModel
@@ -850,14 +853,94 @@ class QueueUpdate(BaseModel):
     status: Optional[str] = None
 
 
-def instagram_connected() -> bool:
-    return bool(os.environ.get("INSTAGRAM_ACCESS_TOKEN") and os.environ.get("INSTAGRAM_ACCOUNT_ID"))
+GRAPH = "https://graph.facebook.com/v21.0"
+SITE_URL = os.environ.get("SITE_URL", "https://purwokertowetan.com").rstrip("/")
+IG_REDIRECT_URI = f"{SITE_URL}/api/admin/instagram/oauth/callback"
+IG_SCOPES = "instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management"
+
+
+def _graph(method: str, path: str, params: dict) -> dict:
+    url = path if path.startswith("http") else f"{GRAPH}/{path}"
+    data = urllib.parse.urlencode(params).encode()
+    if method == "GET":
+        req = urllib.request.Request(f"{url}?{data.decode()}")
+    else:
+        req = urllib.request.Request(url, data=data, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode()).get("error", {}).get("message", "")
+        except Exception:
+            msg = ""
+        raise HTTPException(502, f"Instagram/Meta menolak permintaan: {msg or e.code}")
+    except Exception as e:
+        raise HTTPException(502, f"Gagal menghubungi Meta: {e}")
+
+
+async def graph(method: str, path: str, params: dict) -> dict:
+    return await asyncio.to_thread(_graph, method, path, params)
+
+
+async def instagram_creds():
+    """Token & ID akun IG: env (manual) diutamakan, lalu hasil OAuth di database."""
+    token, acc = os.environ.get("INSTAGRAM_ACCESS_TOKEN"), os.environ.get("INSTAGRAM_ACCOUNT_ID")
+    if token and acc:
+        return token, acc
+    doc = await db.integrations.find_one({"id": "instagram"}, {"_id": 0})
+    if doc and doc.get("token") and doc.get("account_id"):
+        return doc["token"], doc["account_id"]
+    return None, None
+
+
+async def instagram_connected() -> bool:
+    return (await instagram_creds())[0] is not None
+
+
+@api.get("/admin/instagram/oauth/login")
+async def ig_oauth_login(user: dict = Depends(require_role("admin"))):
+    """Mengembalikan URL otorisasi Meta; frontend membuka URL ini di browser."""
+    app_id, secret = os.environ.get("META_APP_ID"), os.environ.get("META_APP_SECRET")
+    if not (app_id and secret):
+        raise HTTPException(400, "META_APP_ID dan META_APP_SECRET belum diisi di server.")
+    state = jwt.encode({"purpose": "ig_oauth", "uid": user.get("id"), "exp": datetime.now(timezone.utc) + timedelta(minutes=10)}, JWT_SECRET, algorithm="HS256")
+    qs = urllib.parse.urlencode({"client_id": app_id, "redirect_uri": IG_REDIRECT_URI, "scope": IG_SCOPES, "response_type": "code", "state": state})
+    return {"url": f"https://www.facebook.com/v21.0/dialog/oauth?{qs}", "redirect_uri": IG_REDIRECT_URI}
+
+
+@api.get("/admin/instagram/oauth/callback")
+async def ig_oauth_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
+    """URL pengalihan untuk Meta (tanpa login admin; keamanan lewat parameter state bertanda tangan)."""
+    back = f"{SITE_URL}/admin/instagram"
+    if error or not code or not state:
+        return RedirectResponse(f"{back}?ig=ditolak")
+    try:
+        payload = jwt.decode(state, JWT_SECRET, algorithms=["HS256"])
+        if payload.get("purpose") != "ig_oauth":
+            raise ValueError
+    except Exception:
+        return RedirectResponse(f"{back}?ig=state_tidak_valid")
+    app_id, secret = os.environ.get("META_APP_ID"), os.environ.get("META_APP_SECRET")
+    short = await graph("GET", "oauth/access_token", {"client_id": app_id, "client_secret": secret, "redirect_uri": IG_REDIRECT_URI, "code": code})
+    long = await graph("GET", "oauth/access_token", {"grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": secret, "fb_exchange_token": short["access_token"]})
+    token = long["access_token"]
+    pages = await graph("GET", "me/accounts", {"fields": "id,name,instagram_business_account{id,username}", "access_token": token})
+    page = next((p for p in pages.get("data", []) if p.get("instagram_business_account")), None)
+    if not page:
+        return RedirectResponse(f"{back}?ig=tidak_ada_akun_bisnis")
+    ig = page["instagram_business_account"]
+    # Page token turunan dari long-lived user token tidak kedaluwarsa.
+    await db.integrations.update_one({"id": "instagram"}, {"$set": {
+        "id": "instagram", "token": page.get("access_token") or token, "account_id": ig["id"],
+        "username": ig.get("username", ""), "page_name": page.get("name", ""), "connected_at": now_iso()}}, upsert=True)
+    return RedirectResponse(f"{back}?ig=ok")
 
 
 @api.get("/admin/instagram")
 async def ig_queue(user: dict = Depends(require_role("editor"))):
     items = await db.instagram_queue.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
-    return {"connected": instagram_connected(), "items": items}
+    return {"connected": await instagram_connected(), "items": items}
 
 
 @api.post("/admin/instagram")
@@ -882,12 +965,23 @@ async def ig_update(qid: str, body: QueueUpdate, user: dict = Depends(require_ro
 
 @api.post("/admin/instagram/{qid}/publish")
 async def ig_publish(qid: str, user: dict = Depends(require_role("editor"))):
-    # Koneksi Instagram Graph API belum disambungkan (menunggu akun bisnis & token).
-    if not await db.instagram_queue.find_one({"id": qid}):
+    item = await db.instagram_queue.find_one({"id": qid}, {"_id": 0})
+    if not item:
         raise HTTPException(404, "Antrean tidak ditemukan")
-    if not instagram_connected():
-        raise HTTPException(400, "Instagram belum terhubung. Isi INSTAGRAM_ACCESS_TOKEN dan INSTAGRAM_ACCOUNT_ID di server, atau unggah manual lalu tandai 'Sudah diposting'.")
-    raise HTTPException(501, "Publikasi otomatis akan aktif setelah integrasi Instagram Graph API dipasang.")
+    token, acc = await instagram_creds()
+    if not token:
+        raise HTTPException(400, "Instagram belum terhubung. Hubungkan lewat OAuth, isi INSTAGRAM_ACCESS_TOKEN & INSTAGRAM_ACCOUNT_ID, atau unggah manual lalu tandai 'Sudah diposting'.")
+    if item.get("status") == "terposting":
+        raise HTTPException(400, "Sudah diposting")
+    image = item.get("image") or ""
+    if not image:
+        raise HTTPException(400, "Instagram mewajibkan gambar; antrean ini belum punya gambar.")
+    image_url = image if image.startswith("http") else f"{SITE_URL}{image}"
+    container = await graph("POST", f"{acc}/media", {"image_url": image_url, "caption": item.get("caption", "")[:2200], "access_token": token})
+    result = await graph("POST", f"{acc}/media_publish", {"creation_id": container["id"], "access_token": token})
+    await db.instagram_queue.update_one({"id": qid}, {"$set": {"status": "terposting", "ig_media_id": result.get("id"), "posted_at": now_iso()}})
+    await log_activity(user, "Memposting ke Instagram", item.get("title", ""))
+    return {"ok": True, "media_id": result.get("id")}
 
 
 @api.delete("/admin/instagram/{qid}")
